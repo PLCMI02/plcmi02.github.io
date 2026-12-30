@@ -67,7 +67,7 @@ const SETELAN = {
 // ===============================================================
 </script>
 <script>
-const VERSI='2612301520';
+const VERSI='2612301533';
 // ===== INTI: komponen, jaringan listrik, pemeriksaan (tanpa DOM, bisa diuji di Node) =====
 const IN=Array.from({length:12},(_,i)=>'0.'+String(i).padStart(2,'0')), OUTP=Array.from({length:8},(_,i)=>'100.0'+i);
 const GRUP=[[0],[1],[2,3],[4,5,6,7]];                 // pembagian COM output CP1E/CP2E 20 titik
@@ -197,8 +197,10 @@ async function palsu(fn,a){
    case'lab_reset_sandi':D.akun.find(x=>x.id==a.p_akun).sandi=a.p_baru;return{ok:1};
    case'lab_hapus_siswa':D.akun=D.akun.filter(x=>x.id!=a.p_akun);for(const k in D.kerja)if(D.kerja[k].akun==a.p_akun)delete D.kerja[k];return{ok:1}}}
 // ===== JEMBATAN KE CX-SIMULATOR (di komputer ini) =====
-const PLC={ws:null,st:'mati',q:0,d:{},v:0,minta:'',ikirim:-1,cb:null,akhir:0,
-  mulai(cb){this.cb=cb;this.hidup=true;this.sambung()},berhenti(){this.hidup=false;this.cb=null;clearTimeout(this.tm);if(this.ws){const w=this.ws;this.ws=null;try{w.close()}catch(e){}}this.st='mati';this.ikirim=-1},
+const PLC={ws:null,izin:'',st:'mati',q:0,d:{},v:0,minta:'',ikirim:-1,cb:null,akhir:0,
+  // Chrome menahan sambungan ke jembatan sampai izin jaringan lokal diklik
+  async cekIzin(){if(!navigator.permissions)return;for(const name of['loopback-network','local-network-access'])try{const p=await navigator.permissions.query({name}),f=()=>{this.izin=p.state;this.cb&&this.cb()};p.onchange=()=>{f();if(p.state=='granted'&&this.hidup&&this.st=='mati'){const w=this.ws;this.ws=null;try{w&&w.close()}catch(e){}clearTimeout(this.tm);this.sambung()}};f();return}catch(e){}},
+  mulai(cb){this.cb=cb;this.hidup=true;this.cekIzin();this.sambung()},berhenti(){this.hidup=false;this.cb=null;clearTimeout(this.tm);if(this.ws){const w=this.ws;this.ws=null;try{w.close()}catch(e){}}this.st='mati';this.ikirim=-1},
   sambung(){if(!this.hidup)return;let w;try{w=new WebSocket(SETELAN.JEMBATAN)}catch(e){this.ulang();return}this.ws=w;
     w.onopen=()=>{if(this.ws!==w)return;this.st='node';this.ikirim=-1;w.send(JSON.stringify({pantau:this.minta}));this.cb&&this.cb()};
     w.onmessage=e=>{if(this.ws!==w)return;let d;try{d=JSON.parse(e.data)}catch(x){return}if(d.ok){this.st='on';this.q=d.q&255;this.v=d.v||1;this.d=d.d||{};this.akhir=Date.now()}else{this.st='node';this.sebab=d.sebab;this.d={}}this.cb&&this.cb()};
@@ -394,14 +396,14 @@ async function bengkel(id,sw,awal){let D;try{D=await api('lab_buka',{p_soal:id,.
   const caraContoh=()=>{const c=CONTOHAN.find(c=>c.judul==R.judul);return c?`<h3>Cara kerja</h3><ul class="prk cr">${c.cara.map(t=>`<li>${esc(t)}</li>`).join('')}</ul><h3>Ladder di CX-Programmer</h3><pre class="mono" style="font-size:13px;line-height:1.45;overflow-x:auto;margin:0 0 14px">${esc(c.ladder.join('\n'))}</pre>`:''};
   function sisi(){const e=$('.sisi');if(!e)return;const p=st.pilih.k&&R.k.find(k=>k.id==st.pilih.k);
     if(st.mode=='edit')e.innerHTML=(p&&JENIS[p.j].awal&&p.j!='plc'&&!baca()?`<h3>${JENIS[p.j].nama}</h3><label for="nk" style="margin-top:0">Nama</label><input id="nk" maxlength="12" value="${esc(p.n)}"><p></p>`:'')+(R.w.length?'':`<h3>Cara merangkai</h3><ul class="prk cr"><li>Pilih komponen di kiri, klik kanvas untuk menaruh.</li><li>Klik kaki komponen, lalu klik kaki tujuan.</li><li>Klik kanvas di tengah jalan untuk membelokkan kabel.</li><li>Kalau sudah, buka mode Uji.</li></ul>`)+caraContoh()+temuan()+daftarIO();
-    else e.innerHTML=(PLC.st=='on'||st.trip?'':(PLC.st=='node'?`<h3>Nyalakan program</h3><ul class="prk cr">${PLC.sebab=='admin'?'<li>CX-Programmer dibuka sebagai administrator. Tutup, lalu buka biasa.</li>':'<li>Buka CX-Programmer, buat ladder.</li><li>Tekan Ctrl+Shift+W. Lampu di atas akan hijau sendiri.</li>'}</ul>`:`<h3>Sekali saja di laptop ini</h3><ul class="prk cr"><li><a href="LabPLC-Jembatan.zip" download>Unduh jembatan</a>, lalu ekstrak.</li><li>Klik dua kali PASANG. Kalau Windows bertanya, pilih Run.</li><li>Kalau Chrome bertanya soal jaringan lokal, pilih Izinkan.</li></ul>`)+`<p class="mu" style="font-size:14px">Sementara itu, klik lampu OUT di PLC untuk mengetes jalur output.</p>`)+caraContoh()+daftarIO()+catat()+(periksa(R).some(h=>h.t=='x')?temuan():'');
+    else e.innerHTML=(PLC.st=='on'||st.trip?'':(PLC.st=='node'?`<h3>Nyalakan program</h3><ul class="prk cr">${PLC.sebab=='admin'?'<li>CX-Programmer dibuka sebagai administrator. Tutup, lalu buka biasa.</li>':'<li>Buka CX-Programmer, buat ladder.</li><li>Tekan Ctrl+Shift+W. Lampu di atas akan hijau sendiri.</li>'}</ul>`:PLC.izin=='denied'?`<h3>Jaringan lokal diblokir Chrome</h3><ul class="prk cr"><li>Klik ikon di kiri alamat web.</li><li>Nyalakan izin jaringan lokal (atau aplikasi di perangkat ini).</li><li>Muat ulang halaman.</li></ul>`:`${PLC.izin=='prompt'?'<h3>Izin Chrome</h3><p>Chrome bertanya soal jaringan lokal di kiri atas. Klik <b>Izinkan</b>. Cukup sekali per laptop.</p>':''}<h3>Sekali saja di laptop ini</h3><ul class="prk cr"><li><a href="LabPLC-Jembatan.zip" download>Unduh jembatan</a>, lalu ekstrak.</li><li>Klik dua kali PASANG. Kalau Windows bertanya, pilih Run.</li><li>Kalau Chrome bertanya soal jaringan lokal, pilih Izinkan.</li></ul>`)+`<p class="mu" style="font-size:14px">Sementara itu, klik lampu OUT di PLC untuk mengetes jalur output.</p>`)+caraContoh()+daftarIO()+catat()+(periksa(R).some(h=>h.t=='x')?temuan():'');
     if($('#uc'))$('#uc').onclick=()=>{st.uji=null;t0=0;lama='';jadwal();sisi()};
     if($('#nk'))$('#nk').onchange=x=>{rekam();p.n=x.target.value.trim()||JENIS[p.j].awal;ubah()}}
   // --- data PLC: T, C, D. Yang diisi siswa plus yang ditemukan jembatan
   let N3=null,dtlama='';const bin={},puncak={};
   const daftarData=()=>{const l=R.data.map(x=>({...x}));for(const a in PLC.d)if(!l.some(x=>x.a==a))l.push({a,n:'',f:a[0]=='D'?'&':'#'});
     return l.sort((a,b)=>urutData(a.a,b.a)).map(x=>{const v=PLC.d[x.a];if(!v)return{...x,ada:false,t:'-',s:0,m:0};if(x.f=='#'&&x.a[0]!='D'&&!bcd(v[0]))bin[x.a]=1;const f=x.f=='#'&&bin[x.a]?'&':x.f,h=f=='#'&&bcd(v[0])?+v[0].toString(16):v[0];puncak[x.a]=Math.max(puncak[x.a]||0,h);return{...x,ada:true,f,t:teksData(v[0],f),s:v[1],h,m:puncak[x.a]}})};
-  const kosongData=()=>PLC.st!='on'?'Nyalakan CX-Simulator dulu, nilainya muncul di sini.':PLC.v<2?'Jembatan di laptop ini versi lama. Unduh lagi, lalu klik PASANG.':'Program belum memakai Timer, Counter, atau D.';
+  const kosongData=()=>PLC.st=='mati'&&PLC.izin=='prompt'?'Klik Izinkan pada pertanyaan Chrome di kiri atas.':PLC.st!='on'?'Nyalakan CX-Simulator dulu, nilainya muncul di sini.':PLC.v<2?'Jembatan di laptop ini versi lama. Unduh lagi, lalu klik PASANG.':'Program belum memakai Timer, Counter, atau D.';
   let buka=true;try{buka=localStorage.getItem('labdata')!='0'}catch(x){}
   function panelData(paksa){const e=$('.datap');if(!e)return;const l=daftarData(),k=JSON.stringify([l.map(x=>[x.a,x.n,x.t,x.s]),buka,l.length?'':kosongData(),baca()]);if(k===dtlama&&!paksa)return;dtlama=k;
     if(!e.firstChild){e.innerHTML=`<button class="dkep" aria-controls="dtis"><b>Data PLC</b><span class="mono" id="dtn"></span><i aria-hidden="true"></i></button><div id="dtis"><div class="dgul"></div><div class="dkak"><span class="mu"># BCD, & desimal</span>${baca()?'':'<button class="t k" id="dta">Atur data</button>'}</div></div>`;$('.dkep',e).onclick=()=>{buka=!buka;try{localStorage.setItem('labdata',buka?'1':'0')}catch(x){}panelData(1)};if($('#dta'))$('#dta').onclick=aturData}
@@ -476,8 +478,8 @@ async function bengkel(id,sw,awal){let D;try{D=await api('lab_buka',{p_soal:id,.
     for(const k of R.k){const n=JENIS[k.j].sil;if(!n||st.trip)continue;const a=!!h.on[k.id],b=!!(h.on2||{})[k.id];if(n==1)st.tuju[k.id]=a?1:0;else if(a!==b)st.tuju[k.id]=a?1:0}
     if(st.trip)for(const k of R.k)if(JENIS[k.j].sil==1)st.tuju[k.id]=0;
     catatUji(h);if(st.gaya!='nyata')panelData();
-    const kn=$('#kon');kn.className='kon '+(PLC.st=='on'?'o':PLC.st=='node'?'w':'');kn.lastElementChild.textContent=PLC.st=='on'?'CX-Simulator terhubung':PLC.st=='node'?'Nyalakan CX-Simulator':'Jembatan belum jalan';
-    if(stlama!==PLC.st){stlama=PLC.st;sisi()}}
+    const kn=$('#kon');kn.className='kon '+(PLC.st=='on'?'o':PLC.st=='node'?'w':'');kn.lastElementChild.textContent=PLC.st=='on'?'CX-Simulator terhubung':PLC.st=='node'?'Nyalakan CX-Simulator':PLC.izin=='prompt'?'Klik Izinkan di Chrome':PLC.izin=='denied'?'Jaringan lokal diblokir':'Jembatan belum jalan';
+    if(stlama!==PLC.st+PLC.izin){stlama=PLC.st+PLC.izin;sisi()}}
   // silinder bergerak 0,8 detik ujung ke ujung
   function dorong(){let g=false;for(const k of R.k){if(!JENIS[k.j].sil)continue;const t=st.tuju[k.id]||0,p=st.S.pos[k.id]||0;if(p!==t){st.S.pos[k.id]=t>p?Math.min(t,p+.075):Math.max(t,p-.075);g=true}}if(g)tik()}
   function catatUji(h){if(PLC.st!='on'||baca()||st.trip)return;const A=R.k.filter(k=>st.tekan[k.id]).map(k=>k.n).join(', '),O=R.k.filter(k=>JENIS[k.j].koil&&(h.on[k.id]||(h.on2||{})[k.id])).map(k=>k.n+(JENIS[k.j].sil==2?(h.on[k.id]?' Y1':' Y2'):'')).join(', '),c=A+'|'+O;if(c===lama)return;const w=performance.now();if(!st.uji){if(!A)return void(lama=c);st.uji={baris:[],waktu:new Date().toISOString()};t0=w}if(!t0){t0=w;st.uji={baris:[],waktu:new Date().toISOString()}}lama=c;if(st.uji.baris.length>=300)return;st.uji.baris.push([+((w-t0)/1000).toFixed(1),A,O]);jadwal();sisi()}
